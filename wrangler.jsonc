@@ -1,0 +1,38 @@
+{
+  "name": "bark",
+  "main": "src/worker.js",
+  "workers_dev": true,
+  "preview_urls": false,
+  "compatibility_date": "2025-08-07",
+  "routes": [
+    {
+      "pattern": "bark.drfamily.site",
+      "zone_name": "drfamily.site",
+      "custom_domain": true,
+      "enabled": true,
+      "previews_enabled": false
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "redact_query_string": false,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": false,
+      "persist": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "database",
+      "database_id": "46ab7a7f-b0c2-413b-9a56-19f1d0a6bef3"
+    }
+  ]
+}
