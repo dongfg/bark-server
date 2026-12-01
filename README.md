@@ -1,6 +1,6 @@
 # Bark Worker
 
-本仓库归档了 Cloudflare Worker `bark` 的 D1 版本，源码来自 [cwxiaos/bark-worker](https://github.com/cwxiaos/bark-worker/)。归档时线上部署版本为 `08e0d694-0a65-4fa0-a8b0-861c498905e8`。原有自定义域名和 D1 绑定记录在 `wrangler.jsonc`，D1 数据未随源码归档。 [上游中文文档](https://github.com/cwxiaos/bark-worker/blob/master/README.zh.md)
+Bark Worker 是运行在 Cloudflare Workers 上的 Bark 推送服务，使用 D1 保存设备注册信息，通过 APNs 向 iOS 设备发送通知，并提供 MCP 推送接口。本项目扩展了 MQTT 转发，可通过 EMQX HTTP API 将 Bark 通知异步发布到指定 Topic。
 
 ## 从零部署
 
