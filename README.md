@@ -83,3 +83,25 @@ curl https://bark.example.com/info
 ```
 
 `/ping` 应返回含 `pong` 的 JSON，`/healthz` 应返回 `ok`。启用 `BASIC_AUTH` 后，用 `curl -u 用户名 https://bark.example.com/info` 并按提示输入密码。空库开启 `ALLOW_QUERY_NUMS` 时，`/info` 应返回 `devices: 0`。最后在 Bark App 添加这个服务器，完成设备注册并从 App 发送测试推送，验证 D1 和 APNs 链路。
+
+## MQTT 转发（可选）
+
+收到有效设备的 Bark 推送后，Worker 会在后台通过 EMQX Cloud 的 HTTPS 发布 API 转发，APNs 仍按原流程发送。普通推送和 MCP 推送都适用。删除通知和清理后没有正文的消息会跳过。转发失败最多写 Worker 日志，无重试。 [EMQX 发布 API](https://docs.emqx.com/zh/cloud/latest/api/publish_v5.html)
+
+| 环境变量 | 配置 |
+| --- | --- |
+| `EMQX_PUBLISH_URL` | 完整 HTTPS 发布地址，例如 `https://<EMQX API 主机>/api/v5/publish`。以 EMQX 控制台给出的部署 API 地址为准，末尾追加 `/publish`。 |
+| `MQTT_TOPIC` | 设备订阅的确切 Topic，大小写必须一致，不能包含 `+` 或 `#`。 |
+| `EMQX_APP_ID` | EMQX 部署 API 的 App ID。 |
+| `EMQX_APP_SECRET` | 对应的 App Secret。 |
+
+四项都设置才启用转发。地址和 Topic 可放进 `wrangler.jsonc` 的 `vars`。在 EMQX 控制台创建有消息发布权限的部署 API 凭据，并用 Wrangler Secret 保存，两条命令都交互输入对应值。首次部署也可以按上面的 `--secrets-file` 方式提供凭据。
+
+```sh
+npx wrangler secret put EMQX_APP_ID
+npx wrangler secret put EMQX_APP_SECRET
+```
+
+发送格式为 UTF-8 纯文本，第一行是 `v1`，第二行是标题，第三行起是正文。标题取 Bark 的 `title`，空标题使用 `Bark`。正文先放 `subtitle`，再用 LF 接上 `body`；`body` 为空时使用原始 `markdown` 文本。转发会规范化换行并清理控制字符，标题和正文分别按完整 UTF-8 字符截到 80 和 480 字节，整条最多 564 字节。
+
+设备使用 MQTT 3.1.1，以 QoS 1 订阅上述 Topic。Worker 以 QoS 1 发布并关闭 Retain。QoS 1 可能重复投递，设备离线期间能否收到消息取决于 MQTT 会话是否持久化。若设备重连使用干净会话，离线期间的通知不会补发。

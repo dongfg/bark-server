@@ -15,7 +15,11 @@ async function handleRequest(request, env, ctx) {
     ctx.waitUntil(db.cleanupExpiredSessions())
 
     const { searchParams, pathname } = new URL(request.url)
-    const handler = new Handler(db, { allowNewDevice, allowQueryNums })
+    const handler = new Handler(db, {
+        allowNewDevice,
+        allowQueryNums,
+        forwardNotification: (notification) => ctx.waitUntil(publishMqtt(env, notification)),
+    })
     const realPathname = pathname.replace((new RegExp('^' + rootPath.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&'))), '/')
 
     switch (realPathname) {
@@ -265,6 +269,67 @@ async function handleRequest(request, env, ctx) {
     }
 }
 
+function truncateUtf8(text, limit) {
+    const encoder = new TextEncoder()
+    let result = ''
+    let size = 0
+
+    for (const character of text) {
+        size += encoder.encode(character).length
+        if (size > limit) break
+        result += character
+    }
+
+    return result
+}
+
+function mqttText(value) {
+    if (typeof value !== 'string') return ''
+    return value.toWellFormed()
+        .replace(/\r\n?/g, '\n')
+        .replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, '')
+        .trim()
+}
+
+async function publishMqtt(env, notification) {
+    const { EMQX_PUBLISH_URL, EMQX_APP_ID, EMQX_APP_SECRET, MQTT_TOPIC } = env
+    if (!EMQX_PUBLISH_URL || !EMQX_APP_ID || !EMQX_APP_SECRET || !MQTT_TOPIC) return
+
+    try {
+        const url = new URL(EMQX_PUBLISH_URL)
+        if (url.protocol !== 'https:' || /[+#\u0000]/.test(MQTT_TOPIC)) {
+            console.warn('MQTT publish skipped: invalid HTTPS URL or topic')
+            return
+        }
+
+        const title = truncateUtf8(mqttText(notification.title).replace(/\n/g, ' ') || 'Bark', 80)
+        const subtitle = mqttText(notification.subtitle)
+        const body = mqttText(notification.body) || mqttText(notification.markdown)
+        const message = truncateUtf8([subtitle, body].filter(Boolean).join('\n'), 480).trimEnd()
+        if (!message) return
+
+        const response = await fetch(url, {
+            method: 'POST',
+            redirect: 'error',
+            signal: AbortSignal.timeout(5000),
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Basic ' + btoa(EMQX_APP_ID + ':' + EMQX_APP_SECRET),
+            },
+            body: JSON.stringify({
+                topic: MQTT_TOPIC,
+                payload: 'v1\n' + title + '\n' + message,
+                payload_encoding: 'plain',
+                qos: 1,
+                retain: false,
+            }),
+        })
+        if (!response.ok) console.warn('MQTT publish failed: HTTP ' + response.status)
+    } catch {
+        console.warn('MQTT publish failed')
+    }
+}
+
 class Handler {
     constructor(db, options) {
         this.version = 'v2.3.3'
@@ -503,6 +568,10 @@ class Handler {
                 'apns-priority': undefined,
                 'apns-expiration': undefined,
                 'apns-push-type': (_delete) ? 'background' : 'alert',
+            }
+
+            if (!_delete) {
+                options.forwardNotification({ title, subtitle, body, markdown })
             }
 
             const apns = new APNs(db)
