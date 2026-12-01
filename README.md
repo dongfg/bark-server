@@ -105,3 +105,9 @@ npx wrangler secret put EMQX_APP_SECRET
 发送格式为 UTF-8 纯文本，第一行是 `v1`，第二行是标题，第三行起是正文。标题取 Bark 的 `title`，空标题使用 `Bark`。正文先放 `subtitle`，再用 LF 接上 `body`；`body` 为空时使用原始 `markdown` 文本。转发会规范化换行并清理控制字符，标题和正文分别按完整 UTF-8 字符截到 80 和 480 字节，整条最多 564 字节。
 
 设备使用 MQTT 3.1.1，以 QoS 1 订阅上述 Topic。Worker 以 QoS 1 发布并关闭 Retain。QoS 1 可能重复投递，设备离线期间能否收到消息取决于 MQTT 会话是否持久化。若设备重连使用干净会话，离线期间的通知不会补发。
+
+## 来源与许可证
+
+`src/worker.js` 基于上游 [cwxiaos/bark-worker 的 main.js](https://github.com/cwxiaos/bark-worker/blob/master/main.js)。本项目按 GNU General Public License v3.0 发布，完整条款见 [LICENSE](LICENSE)。
+
+本仓库于 2026-12-01 修改了 Worker，加入通过 EMQX HTTP API 异步转发 Bark 通知的功能。
