@@ -313,7 +313,7 @@ async function publishMqtt(env, notification) {
         stage = 'request'
         const response = await fetch(url, {
             method: 'POST',
-            redirect: 'error',
+            redirect: 'manual',
             signal: AbortSignal.timeout(5000),
             headers: {
                 'Content-Type': 'application/json',
