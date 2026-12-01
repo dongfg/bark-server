@@ -295,6 +295,7 @@ async function publishMqtt(env, notification) {
     const { EMQX_PUBLISH_URL, EMQX_APP_ID, EMQX_APP_SECRET, MQTT_TOPIC } = env
     if (!EMQX_PUBLISH_URL || !EMQX_APP_ID || !EMQX_APP_SECRET || !MQTT_TOPIC) return
 
+    let stage = 'configuration'
     try {
         const url = new URL(EMQX_PUBLISH_URL)
         if (url.protocol !== 'https:' || /[+#\u0000]/.test(MQTT_TOPIC)) {
@@ -302,12 +303,14 @@ async function publishMqtt(env, notification) {
             return
         }
 
+        stage = 'payload'
         const title = truncateUtf8(mqttText(notification.title).replace(/\n/g, ' ') || 'Bark', 80)
         const subtitle = mqttText(notification.subtitle)
         const body = mqttText(notification.body) || mqttText(notification.markdown)
         const message = truncateUtf8([subtitle, body].filter(Boolean).join('\n'), 480).trimEnd()
         if (!message) return
 
+        stage = 'request'
         const response = await fetch(url, {
             method: 'POST',
             redirect: 'error',
@@ -325,8 +328,14 @@ async function publishMqtt(env, notification) {
             }),
         })
         if (!response.ok) console.warn('MQTT publish failed: HTTP ' + response.status)
-    } catch {
-        console.warn('MQTT publish failed')
+    } catch (error) {
+        const type = /^(Error|TypeError|RangeError|SyntaxError|TimeoutError|AbortError|NetworkError|InvalidCharacterError)$/.test(error?.name)
+            ? error.name
+            : 'UnknownError'
+        // Allow only fixed runtime messages. Other details may include request data.
+        const knownMessage = /^(Invalid URL|value\.toWellFormed is not a function|AbortSignal\.timeout is not a function|The operation was aborted due to timeout\.?|The operation was aborted\.?|fetch failed|Network connection lost\.?|NetworkError when attempting to fetch resource\.?|Too many redirects\.?|Unexpected redirect\.?|internal error; reference = [a-zA-Z0-9]+)$/
+        const detail = knownMessage.test(error?.message) ? error.message : 'Unrecognized error detail omitted'
+        console.warn('MQTT publish failed', { stage, type, detail })
     }
 }
 
